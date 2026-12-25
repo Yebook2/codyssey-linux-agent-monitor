@@ -8,8 +8,9 @@
 bin/monitor.sh         상태 확인, 로그 기록
 setup/01_security.sh   SSH, 방화벽
 setup/02_accounts.sh   계정, 그룹, 디렉토리, 권한
-setup/03_app.sh        환경 변수, 키 파일, 앱 설치
-setup/crontab.txt      cron 등록 내용
+setup/03_app.sh        환경 변수, 키 파일, 앱, logrotate 설정 설치
+setup/crontab.txt      agent-admin 계정에 등록하는 cron
+setup/logrotate.conf   로그 회전 정책
 results/               실행 결과
 ```
 
@@ -33,50 +34,60 @@ sudo -iu agent-admin
 $AGENT_HOME/agent-app
 ```
 
-## 결과 확인
+## 결과
 
 | 항목 | 결과 |
 |---|---|
 | SSH 포트 20022, root 접속 차단 | [01_ssh.txt](results/01_ssh.txt) |
-| 방화벽 활성화, 20022와 15034만 허용 | [02_firewall.txt](results/02_firewall.txt) |
+| 방화벽, 20022와 15034만 허용 | [02_firewall.txt](results/02_firewall.txt) |
 | 계정과 그룹 | [03_accounts.txt](results/03_accounts.txt) |
 | 디렉토리 구조, 권한, ACL | [04_permissions.txt](results/04_permissions.txt) |
-| 앱 5단계 [OK], Agent READY | [05_app_boot.txt](results/05_app_boot.txt) |
-| monitor.sh 실행 (정상, 경고, 앱 꺼짐) | [06_monitor.txt](results/06_monitor.txt) |
+| 앱 5단계 [OK], Agent READY, 포트 충돌 | [05_app_boot.txt](results/05_app_boot.txt) |
+| monitor.sh (정상, 경고, 종료) | [06_monitor.txt](results/06_monitor.txt) |
 | cron 등록, 로그 자동 누적 | [07_cron.txt](results/07_cron.txt) |
-| 로그 10MB, 10개 유지 | [08_rotation.txt](results/08_rotation.txt) |
+| logrotate 10MB, 10개 유지 | [08_logrotate.txt](results/08_logrotate.txt) |
+| `>`와 `>>` 비교 | [09_redirect.txt](results/09_redirect.txt) |
+| nginx로 바꿔서 확인 | [10_nginx.txt](results/10_nginx.txt) |
 
 ## 1. SSH와 방화벽
 
-```
-Port 20022
-PermitRootLogin no
+| 위협 | 대응 |
+|---|---|
+| 봇이 22번 포트에 비밀번호를 계속 넣어 본다 (브루트포스) | 포트를 20022로 바꿨다. 22번만 노리는 봇은 걸러진다. |
+| root는 어느 서버에나 있어서 비밀번호만 맞히면 된다 | `PermitRootLogin no`로 막았다. 이제 계정 이름부터 알아내야 한다. |
+| 쓰지 않는 포트로 들어온다 | 들어오는 연결은 기본으로 막고 20022와 15034만 열었다. |
+
+포트를 전부 훑으면 20022도 찾을 수 있다. 포트 변경은 공격을 줄여 줄 뿐이라 다른 설정과 같이 써야 한다. 비밀번호 로그인을 끄고 키만 쓰면 브루트포스는 거의 막을 수 있는데, 이번 과제 범위에는 넣지 않았다.
+
+방화벽을 켜기 전에 SSH 포트부터 열어야 한다. 순서가 바뀌면 접속이 끊긴다. 규칙을 추가하거나 지운 다음에는 아래 두 개를 다시 확인한다.
+
+```bash
+sudo ufw status verbose    # 열어 둔 포트
+ss -tuln                   # 실제로 듣고 있는 포트
 ```
 
-- **포트 변경**: 22번은 다 아는 포트라 자동 공격이 계속 들어온다. 바꾸면 이런 접속이 크게 줄어든다. 포트를 전부 훑으면 찾을 수 있어서 이것만으로 안전하지는 않다.
-- **root 차단**: root는 어느 서버에나 있는 이름이고, 뚫리면 서버 전체가 넘어간다. 일반 계정으로 들어와 sudo를 쓰면 누가 무엇을 했는지도 남는다.
-- **방화벽**: 들어오는 연결은 기본으로 막고 20022(SSH)와 15034(앱)만 열었다. SSH 포트를 열기 전에 방화벽을 켜면 접속이 끊기므로 순서를 지켜야 한다.
-
-규칙만 보지 않고 다른 호스트에서 접속해 봤다. 8080에 웹서버를 띄워도 밖에서는 막히고, root는 등록된 키로도 거부됐다.
+다른 호스트에서 접속도 해 봤다. 8080에 웹서버를 띄워도 밖에서는 막히고, root는 등록된 키로도 거부됐다.
 
 ## 2. 계정과 권한
 
-| 계정 | 역할 | 그룹 |
-|---|---|---|
-| agent-admin | 운영, cron 실행 | agent-common, agent-core |
-| agent-dev | monitor.sh 작성 | agent-common, agent-core |
-| agent-test | 테스트 | agent-common |
+| 계정 | 하는 일 | 그룹 | upload_files | api_keys, 로그 | monitor.sh |
+|---|---|---|---|---|---|
+| agent-admin | 앱 실행, cron 실행 | common, core | 읽기/쓰기 | 읽기/쓰기 | 실행 |
+| agent-dev | monitor.sh 작성과 수정 | common, core | 읽기/쓰기 | 읽기/쓰기 | 수정, 실행 |
+| agent-test | 파일을 올려 보며 테스트 | common | 읽기/쓰기 | 접근 불가 | 접근 불가 |
 
-| 경로 | 그룹 | 권한 |
-|---|---|---|
-| `$AGENT_HOME/upload_files` | agent-common | 2770 + ACL |
-| `$AGENT_HOME/api_keys` | agent-core | 2770 + ACL |
-| `/var/log/agent-app` | agent-core | 2770 + ACL |
-| `$AGENT_HOME/bin/monitor.sh` | agent-core (소유자 agent-dev) | 750 |
+각 계정에는 맡은 일에 필요한 만큼만 권한을 줬다. 테스트 계정은 파일만 올리면 되니까 API 키나 로그를 볼 이유가 없다. 이 계정이 뚫려도 키는 새지 않는다.
 
-업로드 파일은 셋이 같이 쓰지만 API 키와 로그는 테스트 계정이 볼 필요가 없다. 그래서 공유 디렉토리와 보안 디렉토리를 나누고 그룹으로 막았다.
+| 경로 | 쓰는 목적 | 그룹 | 권한 |
+|---|---|---|---|
+| `$AGENT_HOME/upload_files` | 셋이 같이 쓰는 파일 | agent-common | 2770 + ACL |
+| `$AGENT_HOME/api_keys` | 앱 인증 키 | agent-core | 2770 + ACL |
+| `/var/log/agent-app` | 앱 로그, 모니터링 로그 | agent-core | 2770 + ACL |
+| `$AGENT_HOME/bin/monitor.sh` | 모니터링 스크립트 | agent-core | 750 |
 
-2770의 2(setgid)는 새 파일이 만든 사람의 그룹이 아니라 디렉토리의 그룹을 따라가게 한다. 여기에 기본 ACL을 걸어서 누가 파일을 만들어도 같은 그룹이 읽고 쓸 수 있다. agent-dev가 만든 파일에 agent-test가 내용을 추가하는 것까지 확인했다.
+**monitor.sh의 소유자와 실행자.** 소유자는 agent-dev고 cron에서 실행하는 건 agent-admin이다. 권한이 750이라 소유자만 고칠 수 있고, agent-admin은 agent-core 그룹이라서 읽고 실행할 수 있다. agent-test로 실행하면 `Permission denied`가 나온다.
+
+**2770과 ACL.** 맨 앞의 2(setgid)는 새 파일이 디렉토리의 그룹을 따라가게 한다. 기본 ACL까지 걸어 두면 누가 파일을 만들어도 같은 그룹이 읽고 쓸 수 있다. agent-dev가 만든 파일에 agent-test가 내용을 추가하는 것까지 확인했다.
 
 Ubuntu는 홈 디렉토리를 750으로 만들어서 dev와 test가 `/home/agent-admin` 안으로 들어가지 못한다. 홈에는 agent-common의 `x`만 추가해서 지나갈 수만 있게 했다.
 
@@ -91,6 +102,8 @@ Ubuntu는 홈 디렉토리를 750으로 만들어서 dev와 test가 `/home/agent
 | AGENT_LOG_DIR | /var/log/agent-app |
 
 `/etc/profile.d/agent-app.sh`에 넣어서 어느 계정으로 로그인해도 같은 값이 잡힌다. 실행하는 사람이나 위치가 바뀌어도 앱이 같은 경로를 쓰게 하려는 것이다. `env | grep AGENT_`로 확인할 수 있고, 앱도 시작할 때 2단계에서 검사한다.
+
+부트 5단계는 화면에만 나온다. `Agent READY` 다음부터 나오는 동작 기록은 `/var/log/agent-app/agent_app.log`에도 저장된다.
 
 ### 과제 문서와 다른 점
 
@@ -107,34 +120,127 @@ Ubuntu는 홈 디렉토리를 750으로 만들어서 dev와 test가 `/home/agent
 
 ## 4. monitor.sh
 
-1. 프로세스와 15034 포트를 확인한다. 하나라도 문제가 있으면 exit 1로 끝난다.
-2. 방화벽이 꺼져 있으면 경고만 하고 계속한다.
-3. CPU, 메모리, 디스크 사용률을 구한다. 각각 20%, 10%, 80%를 넘으면 경고한다.
-4. 로그에 한 줄을 남긴다.
+기록은 `/var/log/agent-app/monitor.log`에 한 줄씩 쌓인다.
 
 ```
-[2026-12-25 21:59:07] PID:21745 CPU:8.2% MEM:6.4% DISK_USED:18%
+[2026-12-25 22:10:03] PID:9149 CPU:11.0% MEM:5.5% DISK_USED:19%
 ```
 
-프로세스가 살아 있어도 포트가 닫혀 있으면 접속할 수 없어서 둘 다 확인한다.
+### 경고와 종료
 
-| 값 | 구한 방법 |
+| 상황 | 동작 | 다음에 할 일 |
+|---|---|---|
+| 프로세스 없음 | 종료 (exit 1) | `agent_app.log` 끝부분을 보고 앱을 다시 켠다 |
+| 포트 닫힘 | 종료 (exit 1) | `ss -tulnp`로 다른 프로그램이 쓰는지 본다 |
+| 방화벽 꺼짐 | 경고 | `sudo ufw enable` 후 규칙 확인 |
+| CPU 20% 초과 | 경고 | `top`에서 CPU를 많이 쓰는 프로세스 확인 |
+| 메모리 10% 초과 | 경고 | 로그에서 계속 오르는 중인지 확인 |
+| 디스크 80% 초과 | 경고 | `du -sh /var/log/*`로 큰 파일 확인 |
+
+앱이 죽었거나 접속이 안 되면 서비스가 멈춘 거라 바로 끝낸다. 나머지는 앱이 돌고 있으니 경고만 하고 기록은 남긴다.
+
+기준값은 과제에서 정해 준 숫자다. CPU와 메모리가 낮은 건 앱 하나만 도는 서버라 평소 사용률이 낮아서 조금만 올라도 눈에 띄게 하려는 것으로 이해했다. 실제 서비스라면 평소 값을 며칠 보고 더 높게 잡아야 경고가 너무 자주 뜨지 않는다. 디스크는 100%가 되면 로그도 못 쓰니까 정리할 시간을 남기고 80%에서 알린다.
+
+### 프로세스와 포트를 따로 보는 이유
+
+프로세스가 살아 있어도 포트가 닫혀 있으면 접속할 수 없다. 에러 메시지도 둘을 구분해서 남긴다.
+
+| 포트가 안 열리는 원인 | 확인 방법 |
 |---|---|
-| CPU | `top`에서 100 - idle. 첫 번째 값은 부팅 후 평균이라 1초 뒤의 두 번째 값을 쓴다. |
-| 메모리 | `free`에서 (전체 - available) / 전체. 캐시는 필요하면 비워지니까 뺐다. |
-| 디스크 | `df`의 / 사용률 |
+| 다른 프로그램이 이미 쓰고 있다 | `ss -tulnp`에서 15034를 쓰는 프로세스 확인 |
+| 앱이 127.0.0.1에만 열렸다 | `ss -tln`의 주소가 0.0.0.0인지 확인 |
+| 1024보다 작은 포트를 일반 계정으로 열려고 했다 | 앱 로그의 `Permission denied` |
+| 아직 켜지는 중이다 | 잠시 뒤 다시 확인 |
 
-방화벽은 `/etc/ufw/ufw.conf`의 `ENABLED` 값으로 확인한다. `ufw status`는 root만 쓸 수 있는데, 이것 때문에 cron 계정에 sudo 권한을 주고 싶지 않았다.
+첫 번째는 직접 만들어 봤다. 15034를 다른 프로그램이 쓰는 동안 앱을 켜면 4단계에서 `Port 15034 is already in use.`가 나오고 꺼진다.
 
-로그가 10MB가 되면 `monitor.log.1`로 넘기고 번호를 하나씩 민다. 가장 오래된 `.9`는 덮어써서 총 10개만 남는다. 계속 쌓이게 두면 디스크가 가득 차서 앱까지 멈출 수 있고, 바로 지우면 나중에 원인을 찾을 수 없어서 개수를 정해 보관한다.
+### 명령어를 고른 이유
+
+| 확인할 것 | 쓴 명령 | 이유 |
+|---|---|---|
+| 프로세스 | `pgrep -n -x` | `ps -ef \| grep`은 grep 자신도 결과에 나와서 한 번 더 걸러야 한다. |
+| 포트 | `ss -ltn` | `netstat`도 되지만 net-tools를 따로 설치해야 한다. |
+| CPU | `top -bn2` | 100 - idle. 첫 번째 값은 부팅 후 평균이라 1초 뒤의 두 번째 값을 쓴다. |
+| 메모리 | `free` | (전체 - available) / 전체. 캐시는 필요하면 비워지니까 뺐다. |
+| 디스크 | `df -P /` | 다섯 번째 칸이 사용률이다. |
+| 방화벽 | `/etc/ufw/ufw.conf` | `ufw status`는 root만 쓸 수 있다. 이것 때문에 cron 계정에 sudo 권한을 주고 싶지 않았다. |
 
 ## 5. cron
+
+agent-admin의 crontab에 등록했다. `sudo crontab -u agent-admin -l`로 확인한다.
 
 ```
 * * * * * /home/agent-admin/agent-app/bin/monitor.sh >/dev/null 2>>/var/log/agent-app/monitor_error.log
 ```
 
 매분 기록이 남으면 언제부터 사용률이 올랐는지, 앱이 언제 죽었는지 찾을 수 있다. 앱이 꺼져 있으면 `monitor.log`에는 줄이 생기지 않고 `monitor_error.log`에 시각과 이유가 남는다.
+
+### `>`와 `>>`
+
+`>`는 파일을 비우고 새로 쓰고, `>>`는 파일 끝에 이어서 쓴다. 두 번 써 보면 `>`는 두 번째 줄만 남고 `>>`는 두 줄 다 남는다.
+
+| 쓴 곳 | 기호 | 이유 |
+|---|---|---|
+| monitor.log | `>>` | 매분 쌓아야 한다. `>`로 쓰면 항상 마지막 한 줄만 남는다. |
+| monitor_error.log | `2>>` | 2는 에러 출력이다. 지난 에러도 남아 있어야 원인을 찾는다. |
+| /dev/null | `>` | 버리는 곳이라 덮어써도 상관없다. |
+
+## 6. 로그 보존 (logrotate)
+
+기록은 monitor.sh가 하고, 오래된 로그 정리는 logrotate가 한다. 보존 기준을 바꿀 때 스크립트를 건드리지 않아도 된다. 설정은 `/etc/logrotate.d/agent-app`에 들어간다.
+
+```
+/var/log/agent-app/monitor*.log {
+    su agent-admin agent-core
+    size 10M
+    rotate 9
+    missingok
+    notifempty
+    create 660 agent-admin agent-core
+}
+```
+
+| 설정 | 뜻 |
+|---|---|
+| `su` | agent-admin 권한으로 회전한다. 그룹이 쓸 수 있는 디렉토리는 이 줄이 없으면 logrotate가 거부한다. |
+| `size 10M` | 10MB를 넘으면 회전한다. |
+| `rotate 9` | 지난 로그를 9개 남긴다. 쓰고 있는 파일까지 10개다. |
+| `missingok`, `notifempty` | 파일이 없거나 비어 있으면 넘어간다. |
+| `create` | 회전한 뒤 같은 권한으로 새 파일을 만든다. |
+
+앱이 쓰는 `agent_app.log`도 같은 기준으로 회전한다. 앱이 이 파일을 계속 열고 있어서 이름을 바꾸면 옛 파일에 계속 쓴다. 그래서 이 파일만 `copytruncate`로 복사한 뒤 원본을 비운다.
+
+Ubuntu가 하루에 한 번 logrotate를 실행하면서 크기를 검사한다. monitor.log는 하루에 94KB쯤 늘어서 하루 한 번이면 충분하다. 10MB가 되는 데는 112일 정도 걸린다. 10MB를 넘긴 로그로 12번 회전시켜 보니 파일은 10개에서 더 늘지 않았다.
+
+로그를 계속 쌓으면 디스크가 가득 차서 앱까지 멈출 수 있고, 바로 지우면 나중에 원인을 찾을 수 없다. 그래서 개수를 정해 두고 보관한다. 디스크 경고가 뜨면 이 순서로 본다.
+
+1. `df -h`로 어느 파티션이 찼는지 본다.
+2. `sudo du -sh /var/log/*`로 큰 로그를 찾는다.
+3. `sudo logrotate -d /etc/logrotate.d/agent-app`으로 회전 설정에 문제가 없는지 본다.
+4. 급하면 `sudo logrotate -f /etc/logrotate.d/agent-app`으로 바로 회전한다.
+
+지금은 경고가 화면에만 나와서 사람이 봐야 안다. 실제로 운영한다면 경고가 몇 분 이어질 때 메일이나 메신저로 보내는 기능이 필요하다.
+
+## 7. 웹서버로 바꾼다면
+
+앱 대신 nginx를 감시한다면 바꿀 것은 아래와 같다.
+
+| 항목 | 지금 | nginx |
+|---|---|---|
+| 프로세스 (`APP`) | agent-app | nginx |
+| 포트 (`PORT`) | 15034 | 80 (HTTPS는 443) |
+| 기록 파일 (`LOG`) | /var/log/agent-app/monitor.log | 따로 하나 만든다 |
+| 방화벽 | 15034/tcp | 80/tcp, 443/tcp를 열고 15034는 닫는다 |
+| 장애 때 볼 로그 | agent_app.log | /var/log/nginx/access.log, error.log |
+| 실행 방법 | agent-admin이 직접 실행 | systemd 서비스. 1024보다 작은 포트라 root로 시작한다 |
+| 기준값 | CPU 20%, 메모리 10% | 접속자에 따라 달라져서 평소 값을 보고 다시 정한다 |
+| logrotate | setup/logrotate.conf | nginx 패키지에 들어 있는 설정을 쓴다 |
+
+nginx는 먼저 뜬 master가 worker를 관리한다. 로그에 master의 PID를 남기려면 `pgrep -n`(가장 나중)을 `-o`(가장 먼저)로 바꾼다.
+
+CPU, 메모리, 디스크를 구하는 부분은 서버 전체를 보는 거라 그대로 쓴다. 실제로 `APP`, `PORT`, `LOG` 세 줄만 바꿔서 nginx를 확인해 봤다. 80번은 방화벽을 열기 전에는 밖에서 막히고, 연 다음에 접속됐다.
+
+웹서버는 포트가 열려 있어도 500 에러를 낼 수 있다. 그래서 `curl`로 응답 코드가 200인지 보는 검사도 추가하는 게 좋다.
 
 ## 문제와 해결
 

@@ -1,20 +1,20 @@
 $ ls -ld /home/agent-admin/agent-app /home/agent-admin/agent-app/* /var/log/agent-app
-drwxr-x---  5 agent-admin agent-common    4096 Dec 25 21:58 /home/agent-admin/agent-app
--rwxr-x---  1 agent-admin agent-core   6498144 Dec 25 21:58 /home/agent-admin/agent-app/agent-app
-drwxrws---+ 2 agent-admin agent-core      4096 Dec 25 21:58 /home/agent-admin/agent-app/api_keys
-drwxr-x---  2 agent-dev   agent-core      4096 Dec 25 21:58 /home/agent-admin/agent-app/bin
-drwxrws---+ 2 agent-admin agent-common    4096 Dec 25 21:50 /home/agent-admin/agent-app/upload_files
+drwxr-x---  5 agent-admin agent-common    4096 Dec 25 22:08 /home/agent-admin/agent-app
+-rwxr-x---  1 agent-admin agent-core   6498144 Dec 25 22:08 /home/agent-admin/agent-app/agent-app
+drwxrws---+ 2 agent-admin agent-core      4096 Dec 25 22:08 /home/agent-admin/agent-app/api_keys
+drwxr-x---  2 agent-dev   agent-core      4096 Dec 25 22:08 /home/agent-admin/agent-app/bin
+drwxrws---+ 2 agent-admin agent-common    4096 Dec 25 21:59 /home/agent-admin/agent-app/upload_files
 drwxrws---+ 2 agent-admin agent-core      4096 Dec 25 21:59 /var/log/agent-app
 
 $ ls -l /home/agent-admin/agent-app/bin /home/agent-admin/agent-app/api_keys
 /home/agent-admin/agent-app/api_keys:
 total 4
-lrwxrwxrwx  1 root        agent-core 12 Dec 25 21:58 secret.key -> t_secret.key
--rw-rw----+ 1 agent-admin agent-core 19 Dec 25 21:58 t_secret.key
+lrwxrwxrwx  1 root        agent-core 12 Dec 25 22:08 secret.key -> t_secret.key
+-rw-rw----+ 1 agent-admin agent-core 19 Dec 25 22:08 t_secret.key
 
 /home/agent-admin/agent-app/bin:
 total 4
--rwxr-x--- 1 agent-dev agent-core 2265 Dec 25 21:58 monitor.sh
+-rwxr-x--- 1 agent-dev agent-core 2355 Dec 25 22:08 monitor.sh
 
 $ getfacl -p /home/agent-admin/agent-app/upload_files /home/agent-admin/agent-app/api_keys /var/log/agent-app
 # file: /home/agent-admin/agent-app/upload_files
@@ -59,7 +59,7 @@ default:other::---
 
 # 계정별로 접근해 보기
 agent-dev$ echo hello > /home/agent-admin/agent-app/upload_files/dev.txt; ls -l /home/agent-admin/agent-app/upload_files/dev.txt
--rw-rw----+ 1 agent-dev agent-common 6 Dec 25 21:59 /home/agent-admin/agent-app/upload_files/dev.txt
+-rw-rw----+ 1 agent-dev agent-common 6 Dec 25 22:08 /home/agent-admin/agent-app/upload_files/dev.txt
 
 agent-test$ echo world >> /home/agent-admin/agent-app/upload_files/dev.txt; cat /home/agent-admin/agent-app/upload_files/dev.txt
 hello
@@ -73,4 +73,10 @@ cat: /home/agent-admin/agent-app/api_keys/t_secret.key: Permission denied
 
 agent-test$ ls /var/log/agent-app
 ls: cannot open directory '/var/log/agent-app': Permission denied
+
+agent-test$ /home/agent-admin/agent-app/bin/monitor.sh
+bash: line 1: /home/agent-admin/agent-app/bin/monitor.sh: Permission denied
+
+agent-admin$ /home/agent-admin/agent-app/bin/monitor.sh | tail -1
+[INFO] Log appended: /var/log/agent-app/monitor.log
 

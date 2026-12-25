@@ -1,1 +1,4 @@
+# agent-admin의 crontab
+# >  화면 출력은 /dev/null로 보내 버린다.
+# 2>> 에러는 파일 끝에 이어 붙인다. 2>로 쓰면 다음 실행 때 앞의 에러가 지워진다.
 * * * * * /home/agent-admin/agent-app/bin/monitor.sh >/dev/null 2>>/var/log/agent-app/monitor_error.log

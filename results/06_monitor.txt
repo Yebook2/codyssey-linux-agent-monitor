@@ -1,34 +1,36 @@
-agent-admin$ /home/agent-admin/agent-app/bin/monitor.sh
+agent-admin$ /home/agent-admin/agent-app/bin/monitor.sh; echo exit=$?
 ====== SYSTEM MONITOR RESULT ======
 
 [HEALTH CHECK]
-Checking process 'agent-app'... [OK] (PID: 21745)
+Checking process 'agent-app'... [OK] (PID: 8491)
 Checking port 15034... [OK]
 Checking firewall... [OK]
 
 [RESOURCE MONITORING]
-CPU Usage : 8.2%
-MEM Usage : 6.4%
+CPU Usage : 9.7%
+MEM Usage : 5.8%
 DISK Used : 18%
 
 [INFO] Log appended: /var/log/agent-app/monitor.log
+exit=0
 
 # yes 명령으로 CPU에 부하를 줬을 때
-agent-admin$ /home/agent-admin/agent-app/bin/monitor.sh
+agent-admin$ /home/agent-admin/agent-app/bin/monitor.sh; echo exit=$?
 ====== SYSTEM MONITOR RESULT ======
 
 [HEALTH CHECK]
-Checking process 'agent-app'... [OK] (PID: 21745)
+Checking process 'agent-app'... [OK] (PID: 8491)
 Checking port 15034... [OK]
 Checking firewall... [OK]
 
 [RESOURCE MONITORING]
-CPU Usage : 100.0%
-MEM Usage : 6.4%
+CPU Usage : 98.6%
+MEM Usage : 5.9%
 DISK Used : 18%
 
-[WARNING] CPU threshold exceeded (100.0% > 20%)
+[WARNING] CPU threshold exceeded (98.6% > 20%)
 [INFO] Log appended: /var/log/agent-app/monitor.log
+exit=0
 
 # 방화벽을 껐을 때
 $ ufw disable
@@ -38,13 +40,13 @@ agent-admin$ /home/agent-admin/agent-app/bin/monitor.sh; echo exit=$?
 ====== SYSTEM MONITOR RESULT ======
 
 [HEALTH CHECK]
-Checking process 'agent-app'... [OK] (PID: 21745)
+Checking process 'agent-app'... [OK] (PID: 8491)
 Checking port 15034... [OK]
 [WARNING] firewall is not active
 
 [RESOURCE MONITORING]
 CPU Usage : 100.0%
-MEM Usage : 6.4%
+MEM Usage : 6.1%
 DISK Used : 18%
 
 [WARNING] CPU threshold exceeded (100.0% > 20%)
@@ -54,11 +56,29 @@ exit=0
 $ ufw --force enable
 Firewall is active and enabled on system startup
 
+$ ufw status
+Status: active
+
+To                         Action      From
+--                         ------      ----
+20022/tcp                  ALLOW       Anywhere                  
+15034/tcp                  ALLOW       Anywhere                  
+
+
+# 프로세스는 있는데 포트가 닫힌 상황 (PORT만 15035로 바꾼 사본)
+agent-admin$ /tmp/mp.sh; echo exit=$?
+====== SYSTEM MONITOR RESULT ======
+
+[HEALTH CHECK]
+Checking process 'agent-app'... [OK] (PID: 8491)
+[2026-12-25 22:08:25] [ERROR] port 15035 is not listening (process is running, PID: 8491)
+exit=1
+
 # 앱을 Ctrl+C로 끈 뒤
 agent-admin$ /home/agent-admin/agent-app/bin/monitor.sh; echo exit=$?
 ====== SYSTEM MONITOR RESULT ======
 
 [HEALTH CHECK]
-[2026-12-25 21:59:14] [ERROR] process 'agent-app' is not running
+[2026-12-25 22:08:27] [ERROR] process 'agent-app' is not running
 exit=1
 

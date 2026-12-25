@@ -22,5 +22,30 @@ All Boot Checks Passed!
 Agent READY
 
 $ ss -tulnp | grep 15034
-tcp   LISTEN 1      1            0.0.0.0:15034      0.0.0.0:*    users:(("agent-app",pid=21745,fd=4))
+tcp   LISTEN 1      1            0.0.0.0:15034      0.0.0.0:*    users:(("agent-app",pid=8491,fd=4))
+
+# 앱이 남기는 로그
+$ tail -3 /var/log/agent-app/agent_app.log
+2026-12-25 22:08:17,789 [INFO] --- Step Info: Mode=UP, CPU Lv=5, Mem=100MB ---
+2026-12-25 22:08:17,796 [INFO] [Memory] Increasing... (+25 MB) Total: 125 MB
+2026-12-25 22:08:17,796 [INFO] [CPU] Occupy core for 5s (Level 5)
+
+# 다른 프로그램이 15034를 먼저 쓰고 있을 때 앱을 켜면
+agent-admin$ timeout 5 /home/agent-admin/agent-app/agent-app
+>>> Starting Agent Boot Sequence...
+[1/5] Checking User Account               [OK]
+   ... Running as service user 'agent-admin' (uid=30033)
+[2/5] Verifying Environment Variables     [OK]
+   ... All required Envs correct
+[3/5] Checking Required Files             [OK]
+   ... Verified 'secret.key' with correct key string.
+[4/5] Checking Port Availability          [FAIL]
+   >>> Port 15034 is already in use.
+[5/5] Verifying Log Permission            [FAIL]
+   >>> Skipped due to previous critical failure.
+--------------------------------------------------
+System Boot Failed. Process Terminated.
+
+$ ss -tlnp | grep 15034
+LISTEN 0      5            0.0.0.0:15034      0.0.0.0:*    users:(("python3",pid=9124,fd=3))
 

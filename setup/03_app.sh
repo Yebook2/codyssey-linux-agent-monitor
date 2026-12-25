@@ -1,5 +1,5 @@
 #!/bin/bash
-# 환경 변수, 키 파일, 앱, monitor.sh 설치 (sudo로 실행)
+# 환경 변수, 키 파일, 앱, monitor.sh, logrotate 설정 설치 (sudo로 실행)
 # 사용법: sudo bash setup/03_app.sh <앱 파일>
 set -e
 
@@ -20,3 +20,6 @@ ln -sf t_secret.key "$AGENT_KEY_PATH/secret.key"
 
 install -o agent-admin -g agent-core -m 750 "$1" "$AGENT_HOME/agent-app"
 install -o agent-dev -g agent-core -m 750 "$(dirname "$0")/../bin/monitor.sh" "$AGENT_HOME/bin/monitor.sh"
+
+# logrotate 설정 파일은 root 소유여야 읽힌다.
+install -o root -g root -m 644 "$(dirname "$0")/logrotate.conf" /etc/logrotate.d/agent-app

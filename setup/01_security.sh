@@ -2,7 +2,7 @@
 # SSH와 방화벽 설정 (sudo로 실행)
 set -e
 
-apt-get install -y openssh-server ufw acl cron
+apt-get install -y openssh-server ufw acl cron logrotate
 
 # SSH 포트 변경, root 로그인 차단
 cat > /etc/ssh/sshd_config.d/00-agent.conf <<'CONF'
@@ -27,3 +27,8 @@ if [ -d /run/systemd/system ]; then
     fi
 fi
 service ssh restart
+
+# 바꾼 내용이 적용됐는지 확인
+sshd -T | grep -E '^(port|permitrootlogin) '
+ss -tuln
+ufw status verbose

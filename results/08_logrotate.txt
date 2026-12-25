@@ -1,0 +1,53 @@
+$ ls -l /etc/logrotate.d/agent-app
+-rw-r--r-- 1 root root 393 Dec 25 22:08 /etc/logrotate.d/agent-app
+
+# 같은 설정에서 경로만 /tmp/lr1로 바꿔서 시험
+
+# 10MB가 안 되면 그대로 둔다
+$ ls -lh /tmp/lr1
+total 4.0K
+-rw-rw-r-- 1 agent-admin agent-core 14 Dec 25 22:08 monitor.log
+
+# 10MB를 넘긴 로그로 12번 회전시킨 뒤
+$ ls -lh /tmp/lr1
+total 91M
+-rw-rw---- 1 agent-admin agent-core   0 Dec 25 22:08 monitor.log
+-rw-rw---- 1 agent-admin agent-core 11M Dec 25 22:08 monitor.log.1
+-rw-rw---- 1 agent-admin agent-core 11M Dec 25 22:08 monitor.log.2
+-rw-rw---- 1 agent-admin agent-core 11M Dec 25 22:08 monitor.log.3
+-rw-rw---- 1 agent-admin agent-core 11M Dec 25 22:08 monitor.log.4
+-rw-rw---- 1 agent-admin agent-core 11M Dec 25 22:08 monitor.log.5
+-rw-rw---- 1 agent-admin agent-core 11M Dec 25 22:08 monitor.log.6
+-rw-rw---- 1 agent-admin agent-core 11M Dec 25 22:08 monitor.log.7
+-rw-rw---- 1 agent-admin agent-core 11M Dec 25 22:08 monitor.log.8
+-rw-rw---- 1 agent-admin agent-core 11M Dec 25 22:08 monitor.log.9
+
+$ ls /tmp/lr1 | wc -l
+10
+
+$ head -qn1 /tmp/lr1/monitor.log.1 /tmp/lr1/monitor.log.9
+12번째
+4번째
+
+
+# 앱이 켜진 상태에서 agent_app.log 강제 회전 (copytruncate)
+$ ls -l /var/log/agent-app/agent_app.log*   # 회전 전
+-rw-rw----+ 1 agent-admin agent-core 67353 Dec 25 22:11 /var/log/agent-app/agent_app.log
+
+$ ls -l /var/log/agent-app/agent_app.log*   # 회전하고 12초 뒤
+-rw-rw----+ 1 agent-admin agent-core   442 Dec 25 22:11 /var/log/agent-app/agent_app.log
+-rw-rw----+ 1 agent-admin agent-core 67353 Dec 25 22:11 /var/log/agent-app/agent_app.log.1
+
+$ head -2 /var/log/agent-app/agent_app.log   # 앱이 새로 쓴 기록
+2026-12-25 22:11:37,735 [INFO] --- Step Info: Mode=DOWN, CPU Lv=4, Mem=150MB ---
+2026-12-25 22:11:37,736 [INFO] [Memory] Releasing... (-25MB) Total: 125MB
+
+$ logrotate -d /etc/logrotate.d/agent-app
+rotating pattern: /var/log/agent-app/monitor*.log  10485760 bytes (9 rotations)
+considering log /var/log/agent-app/monitor.log
+  log does not need rotating (log size is below the 'size' threshold)
+considering log /var/log/agent-app/monitor_error.log
+  log does not need rotating (log size is below the 'size' threshold)
+rotating pattern: /var/log/agent-app/agent_app.log  10485760 bytes (9 rotations)
+considering log /var/log/agent-app/agent_app.log
+  log does not need rotating (log size is below the 'size' threshold)

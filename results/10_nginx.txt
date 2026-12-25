@@ -1,0 +1,57 @@
+# monitor.sh에서 세 줄만 바꾼 사본으로 nginx를 확인했다.
+$ diff monitor.sh monitor_nginx.sh
+4,6c4,6
+< APP=agent-app
+< PORT=15034
+< LOG=/var/log/agent-app/monitor.log
+---
+> APP=nginx
+> PORT=80
+> LOG=/tmp/nginx_monitor.log
+
+$ ps -o pid,ppid,user,args -C nginx
+  PID  PPID USER     COMMAND
+ 9454     1 root     nginx: master process nginx
+ 9456  9454 www-data nginx: worker process
+ 9457  9454 www-data nginx: worker process
+
+agent-admin$ /tmp/monitor_nginx.sh; echo exit=$?
+====== SYSTEM MONITOR RESULT ======
+
+[HEALTH CHECK]
+Checking process 'nginx'... [OK] (PID: 9457)
+Checking port 80... [OK]
+Checking firewall... [OK]
+
+[RESOURCE MONITORING]
+CPU Usage : 3.6%
+MEM Usage : 7.9%
+DISK Used : 19%
+
+[INFO] Log appended: /tmp/nginx_monitor.log
+exit=0
+
+# 방화벽을 열기 전, 다른 호스트에서 80 접속: 막힘
+
+$ ufw allow 80/tcp
+Rule added
+
+# 연 다음: 열림
+
+$ tail -2 /var/log/nginx/access.log
+10.77.0.1 - - [25/Dec/2026:22:11:16 +0900] "GET / HTTP/1.1" 200 615 "-" "curl/8.5.0"
+10.77.0.1 - - [25/Dec/2026:22:11:16 +0900] "GET /none HTTP/1.1" 404 162 "-" "curl/8.5.0"
+
+# nginx를 끄고 규칙을 되돌린 뒤
+$ nginx -s stop; ufw delete allow 80/tcp
+2026/12/25 22:11:16 [notice] 9513#9513: signal process started
+Rule deleted
+
+agent-admin$ /tmp/monitor_nginx.sh; echo exit=$?
+====== SYSTEM MONITOR RESULT ======
+
+[HEALTH CHECK]
+Checking process 'nginx'... [OK] (PID: 9454)
+[2026-12-25 22:11:17] [ERROR] port 80 is not listening (process is running, PID: 9454)
+exit=1
+

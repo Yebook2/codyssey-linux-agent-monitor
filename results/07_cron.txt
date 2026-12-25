@@ -1,19 +1,28 @@
-agent-admin$ crontab -l
+# 등록 계정은 agent-admin
+$ crontab -u agent-admin -l
+# agent-admin의 crontab
+# >  화면 출력은 /dev/null로 보내 버린다.
+# 2>> 에러는 파일 끝에 이어 붙인다. 2>로 쓰면 다음 실행 때 앞의 에러가 지워진다.
 * * * * * /home/agent-admin/agent-app/bin/monitor.sh >/dev/null 2>>/var/log/agent-app/monitor_error.log
 
+$ ps -o user,args -C cron
+USER     COMMAND
+root     /usr/sbin/cron -P
+
 agent-admin$ date '+%F %T'; wc -l < /var/log/agent-app/monitor.log
-2026-12-25 22:00:15
-6
+2026-12-25 22:09:15
+14
 
 # 1분 뒤
 agent-admin$ date '+%F %T'; wc -l < /var/log/agent-app/monitor.log
-2026-12-25 22:01:15
-7
+2026-12-25 22:10:15
+15
 
-agent-admin$ tail -5 /var/log/agent-app/monitor.log
-[2026-12-25 21:59:08] PID:21745 CPU:100.0% MEM:6.4% DISK_USED:18%
-[2026-12-25 21:59:11] PID:21745 CPU:100.0% MEM:6.4% DISK_USED:18%
-[2026-12-25 21:59:19] PID:22367 CPU:3.7% MEM:5.7% DISK_USED:18%
-[2026-12-25 22:00:03] PID:22367 CPU:10.0% MEM:7.9% DISK_USED:18%
-[2026-12-25 22:01:02] PID:22367 CPU:10.8% MEM:5.6% DISK_USED:18%
+agent-admin$ ls -l /var/log/agent-app/monitor.log; tail -5 /var/log/agent-app/monitor.log
+-rw-rw----+ 1 agent-admin agent-core 968 Dec 25 22:10 /var/log/agent-app/monitor.log
+[2026-12-25 22:08:20] PID:8491 CPU:9.7% MEM:5.8% DISK_USED:18%
+[2026-12-25 22:08:21] PID:8491 CPU:98.6% MEM:5.9% DISK_USED:18%
+[2026-12-25 22:08:23] PID:8491 CPU:100.0% MEM:6.1% DISK_USED:18%
+[2026-12-25 22:09:02] PID:9149 CPU:11.4% MEM:6.9% DISK_USED:19%
+[2026-12-25 22:10:03] PID:9149 CPU:11.0% MEM:5.5% DISK_USED:19%
 

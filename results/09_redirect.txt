@@ -1,0 +1,7 @@
+agent-admin$ echo 첫번째 > ~/a.txt; echo 두번째 > ~/a.txt; cat ~/a.txt
+두번째
+
+agent-admin$ echo 첫번째 > ~/b.txt; echo 두번째 >> ~/b.txt; cat ~/b.txt
+첫번째
+두번째
+

@@ -4,13 +4,18 @@
 APP=agent-app
 PORT=15034
 LOG=/var/log/agent-app/monitor.log
-MAX_SIZE=$((10 * 1024 * 1024))   # 10MB
+
+# 경고 기준(%)
+CPU_LIMIT=20
+MEM_LIMIT=10
+DISK_LIMIT=80
 
 echo "====== SYSTEM MONITOR RESULT ======"
 echo
 echo "[HEALTH CHECK]"
 
 # 앱을 켜면 프로세스가 두 개 뜬다. 포트를 여는 건 나중에 뜬 쪽이라 -n을 쓴다.
+# ps | grep은 grep 자신도 결과에 섞여 나와서 pgrep을 썼다.
 PID=$(pgrep -n -x "$APP")
 if [ -z "$PID" ]; then
     echo "[$(date '+%F %T')] [ERROR] process '$APP' is not running" >&2
@@ -18,8 +23,9 @@ if [ -z "$PID" ]; then
 fi
 echo "Checking process '$APP'... [OK] (PID: $PID)"
 
+# netstat은 요즘 Ubuntu에 기본으로 없어서 ss를 썼다.
 if ! ss -ltn | grep -q ":$PORT "; then
-    echo "[$(date '+%F %T')] [ERROR] port $PORT is not listening" >&2
+    echo "[$(date '+%F %T')] [ERROR] port $PORT is not listening (process is running, PID: $PID)" >&2
     exit 1
 fi
 echo "Checking port $PORT... [OK]"
@@ -46,23 +52,17 @@ echo "DISK Used : $DISK%"
 echo
 
 # bash는 소수점 비교가 안 돼서 awk를 쓴다.
-if awk "BEGIN {exit !($CPU > 20)}"; then
-    echo "[WARNING] CPU threshold exceeded ($CPU% > 20%)"
+if awk "BEGIN {exit !($CPU > $CPU_LIMIT)}"; then
+    echo "[WARNING] CPU threshold exceeded ($CPU% > $CPU_LIMIT%)"
 fi
-if awk "BEGIN {exit !($MEM > 10)}"; then
-    echo "[WARNING] MEM threshold exceeded ($MEM% > 10%)"
+if awk "BEGIN {exit !($MEM > $MEM_LIMIT)}"; then
+    echo "[WARNING] MEM threshold exceeded ($MEM% > $MEM_LIMIT%)"
 fi
-if [ "$DISK" -gt 80 ]; then
-    echo "[WARNING] DISK threshold exceeded ($DISK% > 80%)"
-fi
-
-# 10MB가 되면 monitor.log.1로 넘긴다. 번호를 하나씩 밀고 .9는 덮어써서 총 10개를 유지한다.
-if [ -f "$LOG" ] && [ "$(stat -c %s "$LOG")" -ge "$MAX_SIZE" ]; then
-    for i in 8 7 6 5 4 3 2 1; do
-        [ -f "$LOG.$i" ] && mv -f "$LOG.$i" "$LOG.$((i + 1))"
-    done
-    mv -f "$LOG" "$LOG.1"
+if [ "$DISK" -gt "$DISK_LIMIT" ]; then
+    echo "[WARNING] DISK threshold exceeded ($DISK% > $DISK_LIMIT%)"
 fi
 
+# >>는 파일 끝에 덧붙인다. >를 쓰면 매분 덮어써서 마지막 한 줄만 남는다.
+# 로그 회전은 logrotate가 맡는다. (setup/logrotate.conf)
 echo "[$(date '+%F %T')] PID:$PID CPU:$CPU% MEM:$MEM% DISK_USED:$DISK%" >> "$LOG" || exit 1
 echo "[INFO] Log appended: $LOG"
