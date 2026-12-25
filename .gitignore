@@ -1,0 +1,5 @@
+agent-app*
+*.key
+*.zip
+*.log
+.DS_Store
