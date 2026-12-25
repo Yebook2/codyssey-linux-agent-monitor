@@ -1,0 +1,42 @@
+# 300MB 파일을 두 개 만들었다. monitor.log.9는 회전된 로그, app_test.log는 다른 프로세스가 열고 있는 로그다.
+
+$ du -ah /var/log/agent-app | sort -rh | head -3
+601M	/var/log/agent-app
+301M	/var/log/agent-app/monitor.log.9
+300M	/var/log/agent-app/app_test.log
+
+$ df -m /
+Filesystem     1M-blocks  Used Available Use% Mounted on
+/dev/vda          258020 14324     60100  20% /
+
+# 1. 회전된 로그 삭제: 바로 300MB가 비었다
+$ rm /var/log/agent-app/monitor.log.9
+$ df -m /
+Filesystem     1M-blocks  Used Available Use% Mounted on
+/dev/vda          258020 14024     60400  19% /
+
+# 2. 열려 있는 로그를 truncate로 비움: 바로 300MB가 비었다
+$ truncate -s 0 /var/log/agent-app/app_test.log
+$ df -m /
+Filesystem     1M-blocks  Used Available Use% Mounted on
+/dev/vda          258020 13724     60700  19% /
+
+# 3. 다시 300MB로 채우고 이번에는 rm으로 삭제: 파일은 없어졌는데 용량이 그대로다
+$ df -m /
+Filesystem     1M-blocks  Used Available Use% Mounted on
+/dev/vda          258020 14024     60400  19% /
+
+$ rm /var/log/agent-app/app_test.log
+$ df -m /
+Filesystem     1M-blocks  Used Available Use% Mounted on
+/dev/vda          258020 14024     60400  19% /
+
+$ lsof +L1 | grep app_test
+tail      2520     root    3r   REG  254,0 314572800     0 3760142 /var/log/agent-app/app_test.log (deleted)
+
+# 파일을 열고 있던 프로세스를 끄니 용량이 돌아왔다
+$ kill 2520
+$ df -m /
+Filesystem     1M-blocks  Used Available Use% Mounted on
+/dev/vda          258020 13724     60700  19% /
+

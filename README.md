@@ -47,6 +47,7 @@ $AGENT_HOME/agent-app
 | cron 등록, 로그 자동 누적 | [07_cron.txt](results/07_cron.txt) |
 | logrotate 10MB, 10개 유지 | [08_logrotate.txt](results/08_logrotate.txt) |
 | `>`와 `>>` 비교 | [09_redirect.txt](results/09_redirect.txt) |
+| 디스크가 찼을 때 삭제 | [11_disk_full.txt](results/11_disk_full.txt) |
 | nginx로 바꿔서 확인 | [10_nginx.txt](results/10_nginx.txt) |
 
 ## 1. SSH와 방화벽
@@ -135,7 +136,7 @@ Ubuntu는 홈 디렉토리를 750으로 만들어서 dev와 test가 `/home/agent
 | 방화벽 꺼짐 | 경고 | `sudo ufw enable` 후 규칙 확인 |
 | CPU 20% 초과 | 경고 | `top`에서 CPU를 많이 쓰는 프로세스 확인 |
 | 메모리 10% 초과 | 경고 | 로그에서 계속 오르는 중인지 확인 |
-| 디스크 80% 초과 | 경고 | `du -sh /var/log/*`로 큰 파일 확인 |
+| 디스크 80% 초과 | 경고 | 7번의 즉시 삭제 순서대로 정리 |
 
 앱이 죽었거나 접속이 안 되면 서비스가 멈춘 거라 바로 끝낸다. 나머지는 앱이 돌고 있으니 경고만 하고 기록은 남긴다.
 
@@ -212,16 +213,54 @@ agent-admin의 crontab에 등록했다. `sudo crontab -u agent-admin -l`로 확�
 
 Ubuntu가 하루에 한 번 logrotate를 실행하면서 크기를 검사한다. monitor.log는 하루에 94KB쯤 늘어서 하루 한 번이면 충분하다. 10MB가 되는 데는 112일 정도 걸린다. 10MB를 넘긴 로그로 12번 회전시켜 보니 파일은 10개에서 더 늘지 않았다.
 
-로그를 계속 쌓으면 디스크가 가득 차서 앱까지 멈출 수 있고, 바로 지우면 나중에 원인을 찾을 수 없다. 그래서 개수를 정해 두고 보관한다. 디스크 경고가 뜨면 이 순서로 본다.
+## 7. 디스크가 찰 때
 
-1. `df -h`로 어느 파티션이 찼는지 본다.
-2. `sudo du -sh /var/log/*`로 큰 로그를 찾는다.
-3. `sudo logrotate -d /etc/logrotate.d/agent-app`으로 회전 설정에 문제가 없는지 본다.
-4. 급하면 `sudo logrotate -f /etc/logrotate.d/agent-app`으로 바로 회전한다.
+로그를 계속 쌓으면 디스크가 가득 차서 앱까지 멈출 수 있고, 무조건 지우면 나중에 원인을 찾을 수 없다. 그래서 급할 때 지우는 것과 평소에 관리하는 것을 나눴다.
+
+| 구분 | 언제 | 하는 일 |
+|---|---|---|
+| 즉시 삭제 | 로그가 갑자기 늘어 디스크가 거의 찼을 때 | 오래된 회전 로그를 지우고, 쓰고 있는 로그는 비운다 |
+| 회전 | 평소 | logrotate로 10MB, 10개까지만 보관한다 |
+| 모니터링 | 매분 | 디스크 80%를 넘으면 경고한다 |
+
+### 즉시 삭제
+
+**1. 큰 파일을 찾는다.**
+
+```bash
+df -h /
+sudo du -ah /var/log | sort -rh | head
+```
+
+**2. 원인을 볼 만큼만 남긴다.** 지우면 되돌릴 수 없어서 마지막 부분을 먼저 복사한다.
+
+```bash
+sudo tail -n 1000 /var/log/agent-app/agent_app.log > ~/agent_app_tail.log
+```
+
+**3. 회전이 끝난 로그부터 지운다.** 번호가 큰 쪽이 오래된 로그다.
+
+```bash
+sudo rm /var/log/agent-app/agent_app.log.9
+```
+
+**4. 그래도 부족하면 쓰고 있는 로그를 비운다.** 이때는 `rm`이 아니라 `truncate`를 쓴다.
+
+```bash
+sudo truncate -s 0 /var/log/agent-app/agent_app.log
+```
+
+**5. 용량이 돌아왔는지 보고 원인을 고친다.** `df -h /`로 확인한다. 에러가 반복돼서 로그가 늘어난 거라면 지워도 금방 다시 차기 때문에 앱을 먼저 멈춘다.
+
+앱이 열고 있는 파일은 `rm`으로 지워도 용량이 돌아오지 않는다. 300MB 파일로 해 보니 `rm`을 한 뒤에도 사용량이 그대로였고, 파일을 열고 있던 프로세스를 꺼야 비었다. `truncate`는 바로 비었다. ([결과](results/11_disk_full.txt)) 이미 `rm`으로 지웠다면 `sudo lsof +L1`로 열고 있는 프로세스를 찾아 재시작한다.
+
+### 다시 차지 않게
+
+급한 불을 끈 다음에는 `sudo logrotate -d /etc/logrotate.d/agent-app`으로 회전 설정을 확인한다. 하루에 10MB를 훨씬 넘게 쌓인다면 하루 한 번 검사로는 부족하니 logrotate를 매시간 돌린다.
 
 지금은 경고가 화면에만 나와서 사람이 봐야 안다. 실제로 운영한다면 경고가 몇 분 이어질 때 메일이나 메신저로 보내는 기능이 필요하다.
 
-## 7. 웹서버로 바꾼다면
+## 8. 웹서버로 바꾼다면
 
 앱 대신 nginx를 감시한다면 바꿀 것은 아래와 같다.
 
