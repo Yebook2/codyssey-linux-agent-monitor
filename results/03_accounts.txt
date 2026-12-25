@@ -1,0 +1,9 @@
+$ id agent-admin
+uid=30033(agent-admin) gid=30033(agent-admin) groups=30033(agent-admin),30002(agent-common),30003(agent-core)
+
+$ id agent-dev
+uid=30034(agent-dev) gid=30034(agent-dev) groups=30034(agent-dev),30002(agent-common),30003(agent-core)
+
+$ id agent-test
+uid=30035(agent-test) gid=30035(agent-test) groups=30035(agent-test),30002(agent-common)
+

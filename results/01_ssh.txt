@@ -1,0 +1,21 @@
+$ cat /etc/ssh/sshd_config.d/00-agent.conf
+Port 20022
+PermitRootLogin no
+
+$ sshd -T | grep -E '^(port|permitrootlogin) '
+port 20022
+permitrootlogin no
+
+$ ss -tulnp | grep sshd
+tcp   LISTEN 0      128          0.0.0.0:20022      0.0.0.0:*    users:(("sshd",pid=21693,fd=3))
+
+# 다른 호스트에서 접속 (root에도 같은 공개키를 등록해 둔 상태)
+$ ssh -p 20022 agent-admin@10.77.0.2 id
+uid=30033(agent-admin) gid=30033(agent-admin) groups=30033(agent-admin),30002(agent-common),30003(agent-core)
+
+$ ssh -p 20022 root@10.77.0.2 id
+root@10.77.0.2: Permission denied (publickey,password).
+
+$ ssh -p 22 agent-admin@10.77.0.2 id
+ssh: connect to host 10.77.0.2 port 22: Connection timed out
+

@@ -1,0 +1,19 @@
+agent-admin$ crontab -l
+* * * * * /home/agent-admin/agent-app/bin/monitor.sh >/dev/null 2>>/var/log/agent-app/monitor_error.log
+
+agent-admin$ date '+%F %T'; wc -l < /var/log/agent-app/monitor.log
+2026-12-25 22:00:15
+6
+
+# 1분 뒤
+agent-admin$ date '+%F %T'; wc -l < /var/log/agent-app/monitor.log
+2026-12-25 22:01:15
+7
+
+agent-admin$ tail -5 /var/log/agent-app/monitor.log
+[2026-12-25 21:59:08] PID:21745 CPU:100.0% MEM:6.4% DISK_USED:18%
+[2026-12-25 21:59:11] PID:21745 CPU:100.0% MEM:6.4% DISK_USED:18%
+[2026-12-25 21:59:19] PID:22367 CPU:3.7% MEM:5.7% DISK_USED:18%
+[2026-12-25 22:00:03] PID:22367 CPU:10.0% MEM:7.9% DISK_USED:18%
+[2026-12-25 22:01:02] PID:22367 CPU:10.8% MEM:5.6% DISK_USED:18%
+
